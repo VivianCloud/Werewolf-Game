@@ -78,16 +78,16 @@ td{padding:8px 4px;border-bottom:1px solid var(--border)}
 const ROLE_ORDER = ['werewolf','doctor','seer','villager','cupid','drunk','witch','hunter','alpha','zombie','tanner','doppel'];
 const ROLES = {
   werewolf:{name:'Werewolf',emoji:'🐺',team:'wolf',desc:'Each night, choose someone to kill. Werewolves win when they equal or outnumber everyone else.'},
-  doctor:{name:'Doctor',emoji:'🩺',team:'village',desc:'Each night, choose one player to protect from dying. You can protect yourself.'},
+  doctor:{name:'Doctor',emoji:'🩺',team:'village',desc:'Each night, choose one player to protect. Each save blocks one attack (a werewolf kill or a poisoning). You can protect yourself.'},
   seer:{name:'Seer',emoji:'🔮',team:'village',desc:'Each night, choose a player to learn whether they are a werewolf.'},
   villager:{name:'Villager',emoji:'🧑‍🌾',team:'village',desc:'No special power. Find the werewolves and vote them out!'},
   cupid:{name:'Cupid',emoji:'💘',team:'village',desc:'On the first night, choose two players to fall in love. If one of them dies, the other dies of a broken heart.'},
-  drunk:{name:'Drunk Villager',emoji:'🍺',team:'village',desc:'You are a villager — but you CANNOT SPEAK for the whole game! Use gestures only.'},
+  drunk:{name:'Drunk Villager',emoji:'🍺',team:'village',desc:'You are a villager — but you CANNOT SPEAK for the whole game! Use gestures only. Each night, you can get someone else drunk so they can\'t speak the next day.'},
   witch:{name:'Witch',emoji:'🧙‍♀️',team:'village',desc:'You have one healing potion (saves someone from dying tonight) and one poison potion (kills someone). Each works once per game. You won\'t know who the werewolves picked.'},
   hunter:{name:'Hunter',emoji:'🏹',team:'village',desc:'When you die, you get to take one player down with you.'},
   alpha:{name:'Alpha Werewolf',emoji:'🌕',team:'wolf',desc:'A werewolf. Once per game, you can turn your victim into a werewolf instead of killing them.'},
   zombie:{name:'Zombie Werewolf',emoji:'🧟',team:'wolf',desc:'A werewolf. If you die, the person who killed you (or someone who voted you out) secretly becomes a werewolf.'},
-  tanner:{name:'Tanner',emoji:'🥾',team:'tanner',desc:'You hate your job and want out. You win alone if the village votes YOU out!'},
+  tanner:{name:'Tanner',emoji:'🥾',team:'tanner',desc:'You hate your job and want out. You win if the village votes YOU out! (The game keeps going for everyone else.)'},
   doppel:{name:'Doppelganger',emoji:'🎭',team:'village',desc:'On the first night, choose a player. You secretly copy their role and become it.'}
 };
 const SETTINGS = [
@@ -227,7 +227,7 @@ function startGame(){
   shuffle(pool);
   S.players = S.names.map((name,id) => ({id, name, role:pool[id], startRole:pool[id], alive:true, notice:null,
     charge:true, heal:true, poison:true, copied:false, cupidUsed:false}));
-  Object.assign(S, {round:1, seen:new Set(), lovers:null, loversNew:false, winner:null, voted:false, results:[], hunterQueue:[],
+  Object.assign(S, {round:1, seen:new Set(), lovers:null, loversNew:false, winner:null, tanners:[], voted:false, results:[], hunterQueue:[],
     hadWolves:S.players.some(isWolf)});
   go('reveal');
 }
@@ -288,17 +288,19 @@ function actionType(p){
     case 'witch': return (p.heal || p.poison) ? 'witch' : 'filler';
     case 'cupid': return (S.round === 1 && !S.lovers && !p.cupidUsed) ? 'cupid' : 'filler';
     case 'doppel': return !p.copied ? 'doppel' : 'filler';
+    case 'drunk': return 'drunk';
     default: return 'filler';
   }
 }
-const pickList = (list, type='radio') => list.map(q => `<label class="pick"><input type="${type}" name="t" value="${q.id}">${esc(q.name)}</label>`).join('');
+const pickList = (list, type='radio', none=false) => list.map(q => `<label class="pick"><input type="${type}" name="t" value="${q.id}">${esc(q.name)}</label>`).join('')
+  + (none ? `<label class="pick"><input type="${type}" name="t" value="none">🚫 No one</label>` : '');
 const opts = list => list.map(q => `<option value="${q.id}">${esc(q.name)}</option>`).join('');
 function feastList(p){
   const pack = alive().filter(q => q.id !== p.id && isWolf(q));
   if(!pack.length) return `<div class="note">🐺 You are the only werewolf left.</div>`;
   return `<div class="note">🐺 Your pack's picks so far:<ul class="feast">${pack.map(q => {
     const a = S.acts[q.id];
-    const s = a && a.type === 'wolf' ? `wants ${nm(P(a.target))}` : S.done.has(q.id) ? `<span class="muted">isn't hunting tonight</span>` : `<span class="muted">hasn't feasted yet</span>`;
+    const s = a && a.type === 'wolf' ? (a.target == null ? '<span class="muted">wants no one</span>' : `wants ${nm(P(a.target))}`) : S.done.has(q.id) ? `<span class="muted">isn't hunting tonight</span>` : `<span class="muted">hasn't feasted yet</span>`;
     return `<li>${nm(q)} — ${s}</li>`; }).join('')}</ul></div>`;
 }
 function nightAction(p){
@@ -307,25 +309,27 @@ function nightAction(p){
   if(t === 'wolf'){
     q = st.majority ? 'Who should the werewolves kill tonight?' : 'Who do you want to kill tonight?';
     if(st.majority && st.wolvesKnow) pre = feastList(p);
-    body = pickList(others);
+    body = pickList(others, 'radio', true);
     if(p.role === 'alpha' && p.charge) body += `<label class="check note"><input type="checkbox" id="conv"><span><b>Use your one-time power:</b> turn ${st.majority?'the victim':'your victim'} into a werewolf instead of killing them.</span></label>`;
-  } else if(t === 'doctor'){ q = 'Who do you want to protect tonight?'; body = pickList(al); }
-  else if(t === 'seer'){ q = 'Whose identity do you want to check?'; body = pickList(others); }
+  } else if(t === 'doctor'){ q = 'Who do you want to protect tonight?'; body = pickList(al, 'radio', true); }
+  else if(t === 'seer'){ q = 'Whose identity do you want to check?'; body = pickList(others, 'radio', true); }
+  else if(t === 'drunk'){ q = 'Who do you want to get drunk? They won\'t be able to talk tomorrow.'; body = pickList(others, 'radio', true); }
   else if(t === 'witch'){
     q = 'Do you want to use a potion tonight?';
     body = (p.heal ? `<label class="field"><span>🧪 Healing potion (one use)</span><select id="heal"><option value="">Don't use</option>${opts(al)}</select></label>` : '<p class="muted">🧪 Healing potion: used</p>')
          + (p.poison ? `<label class="field"><span>☠️ Poison potion (one use)</span><select id="poison"><option value="">Don't use</option>${opts(others)}</select></label>` : '<p class="muted">☠️ Poison potion: used</p>');
   }
-  else if(t === 'cupid'){ q = 'Choose two players to fall in love.'; body = pickList(al, 'checkbox'); }
-  else if(t === 'doppel'){ q = 'Choose a player. You will copy their role.'; body = pickList(others); }
-  else { q = S.turn.filler; body = pickList(al); }
+  else if(t === 'cupid'){ q = 'Choose two players to fall in love.'; body = pickList(al, 'checkbox', true); }
+  else if(t === 'doppel'){ q = 'Choose a player. You will copy their role.'; body = pickList(others, 'radio', true); }
+  else { q = S.turn.filler; body = pickList(al, 'radio', true); }
   return `<p class="muted center">${esc(p.name)} · ${r.emoji} ${r.name}</p>${extraInfo(p,'night')}${pre}
   <div class="card"><h2 style="margin-top:0">${q}</h2>${body}<div id="aerr" class="err"></div>
   <button class="btn" onclick="submitNight()">Confirm</button><button class="btn secondary" onclick="S.turn=null;render()">← Back to names</button></div>`;
 }
 function submitNight(){
   const p = P(S.turn.pid), t = actionType(p);
-  const sel = [...document.querySelectorAll('input[name=t]:checked')].map(x => +x.value);
+  const raw = [...document.querySelectorAll('input[name=t]:checked')].map(x => x.value);
+  const none = raw.includes('none'), sel = raw.filter(v => v !== 'none').map(Number);
   const err = m => { $('#aerr').textContent = m; };
   const a = {type:t};
   if(t === 'witch'){
@@ -333,21 +337,25 @@ function submitNight(){
     a.heal = h && h.value !== '' ? +h.value : null;
     a.poison = po && po.value !== '' ? +po.value : null;
   } else if(t === 'cupid'){
-    if(sel.length !== 2) return err('Choose exactly two players.');
-    S.lovers = sel; S.loversNew = true; p.cupidUsed = true;
-    S.turn.res = `💘 ${nm(P(sel[0]))} and ${nm(P(sel[1]))} are now in love.`;
+    if(none && sel.length) return err('Choose two players, or only "No one".');
+    p.cupidUsed = true;
+    if(!none){
+      if(sel.length !== 2) return err('Choose exactly two players.');
+      S.lovers = sel; S.loversNew = true;
+      S.turn.res = `💘 ${nm(P(sel[0]))} and ${nm(P(sel[1]))} are now in love.`;
+    }
   } else {
-    if(sel.length !== 1) return err('Choose a player.');
-    a.target = sel[0];
+    if(!none && sel.length !== 1) return err('Choose a player, or "No one".');
+    a.target = none ? null : sel[0];
   }
   if(t === 'wolf') a.convert = !!($('#conv') && $('#conv').checked);
-  if(t === 'seer'){
+  if(t === 'seer' && a.target != null){
     const tg = P(a.target);
     S.turn.res = isWolf(tg) ? `${nm(tg)} <span class="wolf">IS a werewolf! 🐺</span>` : `${nm(tg)} <span class="good">is NOT a werewolf.</span>`;
   }
-  if(t === 'doppel'){
+  if(t === 'doppel' && a.target != null){
     const tg = P(a.target), nr = tg.role === 'doppel' ? 'villager' : tg.role;
-    Object.assign(p, {role:nr, copied:true, charge:true, heal:true, poison:true, cupidUsed:true});
+    p.copied = true; p.pendingRole = nr;   // takes effect when the night ends
     S.turn.res = `🎭 You copied ${nm(tg)}.<br><br>You are now the <b>${ROLES[nr].emoji} ${ROLES[nr].name}</b>.<br><span class="muted">${ROLES[nr].desc}</span><br><br><span class="muted">Your new role's actions start next night.</span>`;
   }
   S.acts[p.id] = a;
@@ -364,45 +372,53 @@ function topPick(tally){
   return Number(rand(keys.filter(k => tally[k] === max)));
 }
 function endNight(){
-  const saves = new Set(), poisons = [], wolfActs = [];
+  const saves = {}, attacks = {}, wolfActs = [], drinks = [];
+  const hit = (t, atk) => (attacks[t] = attacks[t] || []).push(atk);
   for(const [id, a] of Object.entries(S.acts)){
     const p = P(+id);
-    if(a.type === 'wolf' && a.target != null) wolfActs.push([p, a]);
-    if(a.type === 'doctor') saves.add(a.target);
+    if(a.type === 'wolf') wolfActs.push([p, a]);
+    if(a.type === 'doctor' && a.target != null) saves[a.target] = (saves[a.target]||0) + 1;
+    if(a.type === 'drunk' && a.target != null) drinks.push(a.target);
     if(a.type === 'witch'){
-      if(a.heal != null){ saves.add(a.heal); p.heal = false; }
-      if(a.poison != null){ poisons.push([a.poison, p.id]); p.poison = false; }
+      if(a.heal != null){ saves[a.heal] = (saves[a.heal]||0) + 1; p.heal = false; }
+      if(a.poison != null){ hit(a.poison, {by:p.id, poison:true}); p.poison = false; }
     }
   }
-  // hits: [victim id, alpha who converts them or null]
   const conv = (p, a) => a.convert && p.charge ? p : null;
-  let hits = [];
   if(S.settings.majority){
     const tally = {};
-    wolfActs.forEach(([p,a]) => tally[a.target] = (tally[a.target]||0) + 1);
-    const v = topPick(tally);
-    if(v != null){ const c = wolfActs.find(([p,a]) => conv(p,a)); hits.push([v, c ? c[0] : null]); }
+    wolfActs.forEach(([p,a]) => { const k = a.target == null ? 'none' : a.target; tally[k] = (tally[k]||0) + 1; });
+    const keys = Object.keys(tally), max = Math.max(...Object.values(tally));
+    const pickK = keys.length ? rand(keys.filter(k => tally[k] === max)) : 'none';
+    const v = pickK === 'none' ? null : Number(pickK);   // "No one" counts as a vote too
+    if(v != null){ const c = wolfActs.find(([p,a]) => conv(p,a)); hit(v, {by:null, convert: c ? c[0] : null}); }
   } else {
-    const m = new Map();
-    wolfActs.forEach(([p,a]) => m.set(a.target, conv(p,a) || m.get(a.target) || null));
-    hits = [...m];
+    wolfActs.forEach(([p,a]) => { if(a.target != null) hit(a.target, {by:null, convert:conv(p,a)}); });
   }
   const msgs = [];
   S.hunterQueue = [];
-  for(const [v, c] of hits){
-    if(saves.has(v)) continue;
-    const vp = P(v);
-    if(c){
-      c.charge = false;
-      if(vp.alive && !isWolf(vp)){ vp.role = 'werewolf'; vp.notice = '🐺 You were bitten by the Alpha Werewolf! You are now a <b>Werewolf</b>. Help the werewolves win.'; }
-    } else kill(v, null, 'night', msgs);
+  // Each save (doctor or healing potion) blocks one attack; more attacks than saves = it lands
+  for(const [t, list] of Object.entries(attacks)){
+    const vp = P(+t);
+    if(list.length <= (saves[t]||0) || !vp.alive) continue;
+    const c = list.find(x => x.convert);
+    if(c) c.convert.charge = false;
+    if(list.some(x => !x.convert)){
+      const pois = list.find(x => x.poison);
+      kill(+t, pois ? pois.by : null, 'night', msgs);
+    } else if(!isWolf(vp)){
+      vp.role = 'werewolf';
+      vp.notice = '🐺 You were bitten by the Alpha Werewolf! You are now a <b>Werewolf</b>. Help the werewolves win.';
+    }
   }
-  for(const [t, w] of poisons) if(!saves.has(t)) kill(t, w, 'night', msgs);
   if(!msgs.length) msgs.push('😌 No one died last night.');
   if(S.loversNew){
     if(S.settings.showLovers) msgs.unshift(`💘 ${nm(P(S.lovers[0]))} and ${nm(P(S.lovers[1]))} fell in love!`);
     S.loversNew = false;
   }
+  [...new Set(drinks)].forEach(id => { if(P(id).alive) msgs.push(`🍺 ${nm(P(id))} had too much to drink last night — no talking today!`); });
+  // Doppelgangers become their copied role only now
+  S.players.forEach(p => { if(p.pendingRole){ Object.assign(p, {role:p.pendingRole, charge:true, heal:true, poison:true, cupidUsed:true}); p.pendingRole = null; } });
   S.results = msgs;
   go('nightResult');
 }
@@ -454,13 +470,14 @@ function vResults(){
 function vHunter(){
   const hp = P(S.hunterQueue[0]);
   return `<h1>🏹 Hunter's revenge</h1><div class="card"><p class="center">${esc(hp.name)}, choose who you take down with you.</p>
-  ${pickList(alive())}<div id="aerr" class="err"></div><button class="btn danger" onclick="hunterShoot()">Shoot</button></div>`;
+  ${pickList(alive(), 'radio', true)}<div id="aerr" class="err"></div><button class="btn danger" onclick="hunterShoot()">Confirm</button></div>`;
 }
 function hunterShoot(){
   const s = document.querySelector('input[name=t]:checked');
   if(!s){ $('#aerr').textContent = 'Choose a player.'; return; }
   const hid = S.hunterQueue.shift();
-  kill(+s.value, hid, 'shot', S.results);
+  if(s.value === 'none') S.results.push(`🏹 ${nm(P(hid))} the Hunter chose not to shoot anyone.`);
+  else kill(+s.value, hid, 'shot', S.results);
   go(S.back);
 }
 
@@ -524,7 +541,8 @@ function voteOut(id, voters){
   const msgs = [], p = P(id);
   S.hunterQueue = []; S.voted = true;
   if(S.tally) msgs.push(`<span class="muted">Votes:</span> ${Object.entries(S.tally).sort((a,b)=>b[1]-a[1]).map(([i,c]) => `${+i === -1 ? 'No werewolves' : esc(P(+i).name)} ${c}`).join(', ')}`);
-  if(p.role === 'tanner') S.winner = 'tanner';
+  const tanner = p.role === 'tanner';
+  if(tanner) S.tanners.push(id);
   let killer = null;
   if(p.role === 'zombie'){
     let c = (voters||[]).map(P).filter(q => q.alive && q.id !== id && !isWolf(q));
@@ -532,6 +550,7 @@ function voteOut(id, voters){
     if(c.length) killer = rand(c).id;
   }
   kill(id, killer, 'vote', msgs);
+  if(tanner) msgs.splice(msgs.findIndex(m => m.startsWith('🗳️')) + 1, 0, `🥾 ${nm(p)} was the <b>Tanner</b> — they wanted this, so they win! The game keeps going.`);
   S.results = msgs;
   go('voteResult');
 }
@@ -543,8 +562,9 @@ function vGameover(){
     nowolves:['🏡 The Village wins!','There were no werewolves left — and the village figured it out!'],
     nobody:['🤷 Nobody wins','Only two players are left — and there were no werewolves the whole time!'],
     wolves:['🐺 The Werewolves win!','The werewolves now equal or outnumber everyone else.'],
-    tanner:['🥾 The Tanner wins!','They wanted to be voted out, and you did it.']}[w];
+  }[w];
   return `<h1>${title}</h1><p class="sub">${sub}</p>
+  ${S.tanners.length ? `<div class="card center">🥾 ${S.tanners.map(id => nm(P(id))).join(' and ')} also won as the Tanner!</div>` : ''}
   <div class="card"><table>${S.players.map(p => { const r = ROLES[p.role];
     return `<tr><td>${p.alive?'':'💀 '}${nm(p)}</td><td class="${r.team==='wolf'?'wolf':''}">${r.emoji} ${r.name}${p.startRole!==p.role?`<br><span class="muted">started as ${ROLES[p.startRole].name}</span>`:''}</td></tr>`; }).join('')}</table></div>
   <button class="btn" onclick="go('roles')">Play again</button>
