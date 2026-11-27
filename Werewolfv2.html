@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Werewolf</title>
+<style>
+:root{--bg:#0f1226;--card:#1a1f3d;--card2:#232a52;--text:#eef0ff;--muted:#9aa0c7;--accent:#f5c451;--wolf:#ff6b70;--good:#5fd894;--border:#2f3768}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% -10%,#2a3170,var(--bg) 60%) fixed;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+main{max-width:520px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:28px;margin:8px 0 4px;text-align:center}
+h2{font-size:20px;margin:12px 0 8px}
+.sub{color:var(--muted);text-align:center;margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin:12px 0}
+button{font:inherit;cursor:pointer;border:none;border-radius:12px;padding:14px 16px;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn{width:100%;background:var(--accent);color:#1b1b1b;margin-top:12px;font-size:17px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.secondary{background:var(--card2);color:var(--text);border:1px solid var(--border)}
+.btn.danger{background:#e5484d;color:#fff}
+.row{display:flex;gap:8px;align-items:center}
+input[type=text],input[type=number],select{font:inherit;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--border);background:#0c0f22;color:var(--text);width:100%}
+input[type=number]{-moz-appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.name-list{list-style:none;padding:0;margin:8px 0}
+.name-list li{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--card2);border-radius:10px;margin:6px 0}
+.x{background:transparent;color:var(--muted);padding:4px 8px;font-size:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.pbtn{background:var(--card2);color:var(--text);border:1px solid var(--border);padding:16px 10px;font-size:16px}
+.pbtn.done{opacity:.45}
+.pbtn.dead{opacity:.3;text-decoration:line-through;cursor:default}
+/* role rows */
+.role-row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)}
+.role-row:last-child{border-bottom:none}
+.role-info{flex:1;min-width:0}
+.role-name{font-weight:700}
+.role-desc{color:var(--muted);font-size:13px;margin-top:3px}
+.ctl{display:flex;align-items:center;gap:6px;flex:none}
+.dice{width:44px;height:44px;padding:0;font-size:24px;background:transparent;border:2px solid transparent;border-radius:10px;filter:grayscale(1);opacity:.4}
+.dice.on{filter:none;opacity:1;background:rgba(245,196,81,.18);border-color:var(--accent)}
+.numbox{display:flex;flex-direction:column;align-items:center;gap:2px}
+.numbox .lab{font-size:11px;color:var(--muted);text-transform:lowercase}
+.numbox .lab.rand{color:var(--accent);font-weight:700}
+.num{width:58px!important;text-align:center;padding:9px 4px!important}
+.num.rand{border-color:var(--accent)!important}
+.step{display:flex;flex-direction:column;gap:3px;margin-top:14px}
+.step button{width:34px;height:22px;padding:0;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:10px}
+.status{padding:12px;border-radius:10px;margin-top:12px;font-size:15px}
+.status.bad{background:#3a1620;color:#ffb3b8}
+.status.ok{background:#12301f;color:#a6f0c4}
+.check{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer}
+.check input{width:20px;height:20px;margin-top:2px;flex:none}
+.pick{display:block;padding:14px;background:var(--card2);border:2px solid var(--border);border-radius:10px;margin:8px 0;cursor:pointer}
+.pick:has(input:checked){border-color:var(--accent)}
+.pick input{margin-right:10px}
+.big{font-size:56px;text-align:center;margin:10px 0}
+.center{text-align:center}
+.wolf{color:var(--wolf)}.good{color:var(--good)}
+.msg{padding:10px 0;border-bottom:1px solid var(--border);font-size:17px}
+.msg:last-child{border-bottom:none}
+.note{background:#2b2350;padding:10px 12px;border-radius:10px;margin:8px 0;text-align:left}
+.muted{color:var(--muted)}
+.err{color:#ffb3b8;min-height:20px;margin-top:6px;font-size:14px}
+.field{display:block;margin:12px 0}
+.field span{display:block;margin-bottom:6px}
+.quit{display:block;margin:30px auto 0;background:transparent;color:var(--muted);font-size:13px;font-weight:400;text-decoration:underline}
+table{width:100%;border-collapse:collapse}
+td{padding:8px 4px;border-bottom:1px solid var(--border)}
+.feast{list-style:none;padding:0;margin:6px 0 0}
+.feast li{padding:3px 0}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+// ---------- Role definitions ----------
+const ROLE_ORDER = ['werewolf','doctor','seer','villager','cupid','drunk','witch','hunter','alpha','zombie','tanner','doppel'];
+const ROLES = {
+  werewolf:{name:'Werewolf',emoji:'🐺',team:'wolf',desc:'Each night, choose someone to kill. Werewolves win when they equal or outnumber everyone else.'},
+  doctor:{name:'Doctor',emoji:'🩺',team:'village',desc:'Each night, choose one player to protect from dying. You can protect yourself.'},
+  seer:{name:'Seer',emoji:'🔮',team:'village',desc:'Each night, choose a player to learn whether they are a werewolf.'},
+  villager:{name:'Villager',emoji:'🧑‍🌾',team:'village',desc:'No special power. Find the werewolves and vote them out!'},
+  cupid:{name:'Cupid',emoji:'💘',team:'village',desc:'On the first night, choose two players to fall in love. If one of them dies, the other dies of a broken heart.'},
+  drunk:{name:'Drunk Villager',emoji:'🍺',team:'village',desc:'You are a villager — but you CANNOT SPEAK for the whole game! Use gestures only.'},
+  witch:{name:'Witch',emoji:'🧙‍♀️',team:'village',desc:'You have one healing potion (saves someone from dying tonight) and one poison potion (kills someone). Each works once per game. You won\'t know who the werewolves picked.'},
+  hunter:{name:'Hunter',emoji:'🏹',team:'village',desc:'When you die, you get to take one player down with you.'},
+  alpha:{name:'Alpha Werewolf',emoji:'🌕',team:'wolf',desc:'A werewolf. Once per game, you can turn your victim into a werewolf instead of killing them.'},
+  zombie:{name:'Zombie Werewolf',emoji:'🧟',team:'wolf',desc:'A werewolf. If you die, the person who killed you (or someone who voted you out) secretly becomes a werewolf.'},
+  tanner:{name:'Tanner',emoji:'🥾',team:'tanner',desc:'You hate your job and want out. You win alone if the village votes YOU out!'},
+  doppel:{name:'Doppelganger',emoji:'🎭',team:'village',desc:'On the first night, choose a player. You secretly copy their role and become it.'}
+};
+const SETTINGS = [
+  ['ensureWolf','Ensure at least one werewolf','When werewolf roles are random, at least one is always dealt. Off: there could be zero!'],
+  ['wolvesKnow','Werewolves know each other','Werewolves see who the other werewolves are when they get their role.'],
+  ['majority','Werewolves kill by majority','The werewolves\' picks are combined and the most-picked player dies. Off: every player any werewolf picks dies.'],
+  ['showLovers','Announce the lovers','The morning after Cupid acts, reveal who fell in love. Off: the lovers never find out.'],
+  ['privateVote','Vote privately','Pass the phone around so each person votes in secret.'],
+  ['showWolves','Show werewolves remaining','After each vote, show how many werewolves are left. Note: if "Ensure at least one werewolf" is off, this shows 0 after the first vote in a no-werewolf game, which gives it away.']
+];
+const FILLERS = [
+  'Who has the silliest expression right now?','Who would survive longest in a zombie movie?',
+  'Who is most likely to trip over nothing?','Who would win a staring contest?','Who has the best laugh?',
+  'Who would make the best pirate?','Who is the sneakiest snacker?','Who would be worst at keeping a secret?',
+  'Who would you want on your team in a pillow fight?','Who looks the most suspicious right now?'
+];
+
+// ---------- Helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rand = a => a[Math.floor(Math.random()*a.length)];
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const P = id => S.players[id];
+const alive = () => S.players.filter(p => p.alive);
+const isWolf = p => ROLES[p.role].team === 'wolf';
+const nm = p => `<b>${esc(p.name)}</b>`;
+
+// ---------- State ----------
+let S = {screen:'players', names:[], players:[], turn:null, cfg:{},
+  settings:{ensureWolf:true, wolvesKnow:true, majority:true, showLovers:true, privateVote:false, showWolves:false}};
+ROLE_ORDER.forEach(k => S.cfg[k] = {rand:false, n:0, max:null});   // max null = number of players
+try{
+  let d = JSON.parse(localStorage.getItem('ww-setup-v3'));
+  if(!d){ d = JSON.parse(localStorage.getItem('ww-setup-v2')); if(d && d.settings) delete d.settings.showLovers; }
+  if(d){S.names = d.names||[]; Object.assign(S.settings, d.settings||{}); for(const k of ROLE_ORDER) if(d.cfg && d.cfg[k]) S.cfg[k] = d.cfg[k];}
+}catch(e){}
+function save(){try{localStorage.setItem('ww-setup-v3', JSON.stringify({names:S.names, settings:S.settings, cfg:S.cfg}))}catch(e){}}
+
+function render(){
+  const views = {players:vPlayers, roles:vRoles, reveal:vReveal, night:vNight, nightResult:vResults, hunter:vHunter, vote:vVote, voteResult:vResults, gameover:vGameover};
+  let h = views[S.screen]();
+  if(!['players','roles','gameover'].includes(S.screen) && !S.turn) h += `<button class="quit" onclick="quitGame(event)">Quit game</button>`;
+  $('#app').innerHTML = h;
+}
+function go(screen){S.screen = screen; S.turn = null; render(); window.scrollTo(0,0)}
+function quitGame(e){
+  const b = e.target;
+  if(b.dataset.armed){ go('roles'); return; }
+  b.dataset.armed = '1'; b.textContent = 'Tap again to end the game';
+  setTimeout(() => { if(b.isConnected){ delete b.dataset.armed; b.textContent = 'Quit game'; } }, 3000);
+}
+
+// ---------- Setup: players ----------
+function vPlayers(){
+  const n = S.names.length;
+  return `<h1>🐺 Werewolf</h1><p class="sub">Step 1 of 2 · Who's playing?</p>
+  <div class="card">
+    <form class="row" onsubmit="addName(event)"><input id="nm" type="text" placeholder="Player name" maxlength="20" autocomplete="off"><button class="btn" style="width:auto;margin:0">Add</button></form>
+    <div id="err" class="err"></div>
+    ${n ? `<ul class="name-list">${S.names.map((x,i)=>`<li><span>${esc(x)}</span><button class="x" onclick="rmName(${i})" aria-label="Remove">✕</button></li>`).join('')}</ul>` : '<p class="muted">No players yet.</p>'}
+  </div>
+  ${n<4 ? `<div class="status bad">You need at least 4 players (you have ${n}).</div>` : ''}
+  <button class="btn" ${n<4?'disabled':''} onclick="go('roles')">Next: Roles & settings →</button>`;
+}
+function addName(e){
+  e.preventDefault();
+  const v = $('#nm').value.trim();
+  if(!v) return;
+  if(S.names.some(x => x.toLowerCase() === v.toLowerCase())){$('#err').textContent = 'That name is already taken.'; return}
+  S.names.push(v); save(); render(); $('#nm').focus();
+}
+function rmName(i){S.names.splice(i,1); save(); render()}
+
+// ---------- Setup: roles & settings ----------
+const cfgVal = k => { const c = S.cfg[k]; return c.rand ? (c.max == null ? S.names.length : c.max) : c.n; };
+function vRoles(){
+  const N = S.names.length, chk = checkRoles();
+  return `<h1>Roles & settings</h1><p class="sub">Step 2 of 2 · ${N} players · tap 🎲 to make a role random</p>
+  <div class="card">${ROLE_ORDER.map(k => {
+    const r = ROLES[k], c = S.cfg[k];
+    return `<div class="role-row">
+      <div class="role-info"><div class="role-name">${r.emoji} ${r.name}</div><div class="role-desc">${r.desc}</div></div>
+      <div class="ctl">
+        <button class="dice ${c.rand?'on':''}" onclick="toggleDice('${k}')" aria-pressed="${c.rand}" aria-label="Random ${r.name}" title="Random">🎲</button>
+        <div class="numbox"><span class="lab ${c.rand?'rand':''}">${c.rand?'max':'count'}</span>
+          <input id="n-${k}" class="num ${c.rand?'rand':''}" type="number" inputmode="numeric" min="0" max="${N}" value="${cfgVal(k)}" oninput="setN('${k}',this.value)" aria-label="${c.rand?'Maximum':'Number of'} ${r.name}"></div>
+        <div class="step"><button onclick="stepN('${k}',1)" aria-label="More">▲</button><button onclick="stepN('${k}',-1)" aria-label="Fewer">▼</button></div>
+      </div></div>`;
+  }).join('')}</div>
+  <div id="rstatus">${statusHTML(chk)}</div>
+  <div class="card"><h2 style="margin-top:0">Settings</h2>
+    ${SETTINGS.map(([k,t,d]) => `<label class="check"><input type="checkbox" ${S.settings[k]?'checked':''} onchange="setSetting('${k}',this.checked)"><span><b>${t}</b><br><span class="muted">${d}</span></span></label>`).join('')}
+  </div>
+  <button id="startBtn" class="btn" ${chk.ok?'':'disabled'} onclick="startGame()">Deal roles</button>
+  <button class="btn secondary" onclick="go('players')">← Back to players</button>`;
+}
+const statusHTML = c => `<div class="status ${c.ok?'ok':'bad'}" style="margin-top:0">${c.msg}</div>`;
+function refreshStatus(){ const c = checkRoles(); $('#rstatus').innerHTML = statusHTML(c); $('#startBtn').disabled = !c.ok; }
+function toggleDice(k){ S.cfg[k].rand = !S.cfg[k].rand; save(); render(); }
+function setN(k, v){
+  const c = S.cfg[k], val = v === '' ? '' : Number(v);
+  if(c.rand) c.max = val; else c.n = val;
+  save(); refreshStatus();
+}
+function stepN(k, d){
+  const inp = $('#n-'+k), N = S.names.length;
+  const v = Math.min(N, Math.max(0, (parseInt(inp.value) || 0) + d));
+  inp.value = v; setN(k, String(v));
+}
+function setSetting(k, v){ S.settings[k] = v; save(); refreshStatus(); }
+function checkRoles(){
+  const N = S.names.length; let fixed = 0, wolfFixed = 0, randMax = 0; const rnd = [];
+  for(const k of ROLE_ORDER){
+    const c = S.cfg[k], v = cfgVal(k), n = Number(v);
+    if(v === '' || !Number.isInteger(n) || n < 0 || n > N)
+      return {ok:false, msg:`Enter a whole number from 0 to ${N} for ${c.rand?'the max ':''}${ROLES[k].name}.`};
+    if(c.rand){ if(n > 0){ rnd.push(k); randMax += n; } }
+    else { fixed += n; if(ROLES[k].team === 'wolf') wolfFixed += n; }
+  }
+  const rWolf = rnd.filter(k => ROLES[k].team === 'wolf');
+  const left = N - fixed;
+  if(fixed > N) return {ok:false, msg:`Too many roles: ${fixed} roles for ${N} players.`};
+  if(randMax < left) return {ok:false, msg:`Not enough roles: ${fixed} set${rnd.length?` + up to ${randMax} random`:''}, but ${N} players. Add roles or raise a random max.`};
+  if(S.settings.ensureWolf && !wolfFixed){
+    if(!rWolf.length) return {ok:false, msg:'Add a werewolf role, or turn off "Ensure at least one werewolf".'};
+    if(left < 1) return {ok:false, msg:'No spots left for a random werewolf. Lower one of the numbers.'};
+  }
+  const msg = left > 0 ? `✓ ${fixed} set role${fixed===1?'':'s'}. Random roles fill the other ${left}.` : `✓ ${fixed} roles for ${N} players.`;
+  return {ok:true, msg, rnd, rWolf, wolfFixed};
+}
+function startGame(){
+  const c = checkRoles(); if(!c.ok) return;
+  const N = S.names.length, pool = [], caps = {};
+  for(const k of ROLE_ORDER){ const v = Number(cfgVal(k)); if(S.cfg[k].rand) caps[k] = v; else for(let i=0;i<v;i++) pool.push(k); }
+  if(S.settings.ensureWolf && !c.wolfFixed){ const w = rand(c.rWolf); pool.push(w); caps[w]--; }
+  while(pool.length < N){ const k = rand(c.rnd.filter(r => caps[r] > 0)); pool.push(k); caps[k]--; }
+  shuffle(pool);
+  S.players = S.names.map((name,id) => ({id, name, role:pool[id], startRole:pool[id], alive:true, notice:null,
+    charge:true, heal:true, poison:true, copied:false, cupidUsed:false}));
+  Object.assign(S, {round:1, seen:new Set(), lovers:null, loversNew:false, winner:null, voted:false, results:[], hunterQueue:[],
+    hadWolves:S.players.some(isWolf)});
+  go('reveal');
+}
+
+// ---------- Passing the phone ----------
+function startTurn(pid){S.turn = {pid, stage:'go', filler:rand(FILLERS)}; render(); window.scrollTo(0,0)}
+function vTurn(){
+  const p = P(S.turn.pid);
+  if(S.screen === 'reveal') return roleCard(p);
+  if(S.screen === 'night') return S.turn.stage === 'result' ? resultCard() : nightAction(p);
+  if(S.screen === 'vote') return voteForm(p);
+}
+function extraInfo(p, ctx){
+  let h = '';
+  if(p.notice) h += `<div class="note">${p.notice}</div>`;
+  if(ctx === 'reveal' && isWolf(p) && S.settings.wolvesKnow){
+    const pack = S.players.filter(q => q.alive && q.id !== p.id && isWolf(q));
+    h += `<div class="note">🐺 Your pack: ${pack.length ? pack.map(nm).join(', ') : 'just you'}</div>`;
+  }
+  if(S.lovers && S.settings.showLovers && !S.loversNew && S.lovers.includes(p.id)){
+    const o = P(S.lovers.find(x => x !== p.id));
+    h += `<div class="note">💘 You are in love with ${nm(o)}. If one of you dies, so does the other.</div>`;
+  }
+  return h;
+}
+
+// ---------- Role reveal ----------
+function vReveal(){
+  if(S.turn) return vTurn();
+  const all = S.seen.size === S.players.length;
+  return `<h1>See your role</h1><p class="sub">Pass the phone around. Tap your name to see your secret role.</p>
+  <div class="grid">${S.players.map(p => `<button class="pbtn ${S.seen.has(p.id)?'done':''}" onclick="startTurn(${p.id})">${esc(p.name)}${S.seen.has(p.id)?' ✓':''}</button>`).join('')}</div>
+  ${all ? `<button class="btn" onclick="beginNight()">🌙 Begin Night 1</button>` : `<p class="center muted">${S.seen.size} of ${S.players.length} have seen their role.</p>`}`;
+}
+function roleCard(p){
+  const r = ROLES[p.role];
+  return `<div class="card center"><p class="muted">${esc(p.name)}, you are the…</p><div class="big">${r.emoji}</div>
+  <h1 class="${r.team==='wolf'?'wolf':''}">${r.name}</h1><p>${r.desc}</p>${extraInfo(p,'reveal')}
+  <button class="btn" onclick="S.seen.add(S.turn.pid);S.turn=null;render()">Hide my role & go back to names</button></div>`;
+}
+
+// ---------- Night ----------
+function beginNight(){S.acts = {}; S.done = new Set(); go('night')}
+function nextNight(){S.round++; beginNight()}
+function vNight(){
+  if(S.turn) return vTurn();
+  const al = alive(), all = al.every(p => S.done.has(p.id));
+  return `<h1>🌙 Night ${S.round}</h1><p class="sub">Pass the phone around. Everyone taps their name and does their night action.</p>
+  <div class="grid">${S.players.map(p => !p.alive ? `<button class="pbtn dead" disabled>${esc(p.name)}</button>`
+    : `<button class="pbtn ${S.done.has(p.id)?'done':''}" ${S.done.has(p.id)?'disabled':''} onclick="startTurn(${p.id})">${esc(p.name)}${S.done.has(p.id)?' ✓':''}</button>`).join('')}</div>
+  ${all ? `<button class="btn" onclick="endNight()">☀️ End Night</button>` : `<p class="center muted">${S.done.size} of ${al.length} done.</p>`}`;
+}
+function actionType(p){
+  if(isWolf(p)) return 'wolf';
+  switch(p.role){
+    case 'doctor': return 'doctor';
+    case 'seer': return 'seer';
+    case 'witch': return (p.heal || p.poison) ? 'witch' : 'filler';
+    case 'cupid': return (S.round === 1 && !S.lovers && !p.cupidUsed) ? 'cupid' : 'filler';
+    case 'doppel': return !p.copied ? 'doppel' : 'filler';
+    default: return 'filler';
+  }
+}
+const pickList = (list, type='radio') => list.map(q => `<label class="pick"><input type="${type}" name="t" value="${q.id}">${esc(q.name)}</label>`).join('');
+const opts = list => list.map(q => `<option value="${q.id}">${esc(q.name)}</option>`).join('');
+function feastList(p){
+  const pack = alive().filter(q => q.id !== p.id && isWolf(q));
+  if(!pack.length) return `<div class="note">🐺 You are the only werewolf left.</div>`;
+  return `<div class="note">🐺 Your pack's picks so far:<ul class="feast">${pack.map(q => {
+    const a = S.acts[q.id];
+    const s = a && a.type === 'wolf' ? `wants ${nm(P(a.target))}` : S.done.has(q.id) ? `<span class="muted">isn't hunting tonight</span>` : `<span class="muted">hasn't feasted yet</span>`;
+    return `<li>${nm(q)} — ${s}</li>`; }).join('')}</ul></div>`;
+}
+function nightAction(p){
+  const r = ROLES[p.role], al = alive(), others = al.filter(q => q.id !== p.id), t = actionType(p), st = S.settings;
+  let q, body, pre = '';
+  if(t === 'wolf'){
+    q = st.majority ? 'Who should the werewolves kill tonight?' : 'Who do you want to kill tonight?';
+    if(st.majority && st.wolvesKnow) pre = feastList(p);
+    body = pickList(others);
+    if(p.role === 'alpha' && p.charge) body += `<label class="check note"><input type="checkbox" id="conv"><span><b>Use your one-time power:</b> turn ${st.majority?'the victim':'your victim'} into a werewolf instead of killing them.</span></label>`;
+  } else if(t === 'doctor'){ q = 'Who do you want to protect tonight?'; body = pickList(al); }
+  else if(t === 'seer'){ q = 'Whose identity do you want to check?'; body = pickList(others); }
+  else if(t === 'witch'){
+    q = 'Do you want to use a potion tonight?';
+    body = (p.heal ? `<label class="field"><span>🧪 Healing potion (one use)</span><select id="heal"><option value="">Don't use</option>${opts(al)}</select></label>` : '<p class="muted">🧪 Healing potion: used</p>')
+         + (p.poison ? `<label class="field"><span>☠️ Poison potion (one use)</span><select id="poison"><option value="">Don't use</option>${opts(others)}</select></label>` : '<p class="muted">☠️ Poison potion: used</p>');
+  }
+  else if(t === 'cupid'){ q = 'Choose two players to fall in love.'; body = pickList(al, 'checkbox'); }
+  else if(t === 'doppel'){ q = 'Choose a player. You will copy their role.'; body = pickList(others); }
+  else { q = S.turn.filler; body = pickList(al); }
+  return `<p class="muted center">${esc(p.name)} · ${r.emoji} ${r.name}</p>${extraInfo(p,'night')}${pre}
+  <div class="card"><h2 style="margin-top:0">${q}</h2>${body}<div id="aerr" class="err"></div>
+  <button class="btn" onclick="submitNight()">Confirm</button><button class="btn secondary" onclick="S.turn=null;render()">← Back to names</button></div>`;
+}
+function submitNight(){
+  const p = P(S.turn.pid), t = actionType(p);
+  const sel = [...document.querySelectorAll('input[name=t]:checked')].map(x => +x.value);
+  const err = m => { $('#aerr').textContent = m; };
+  const a = {type:t};
+  if(t === 'witch'){
+    const h = $('#heal'), po = $('#poison');
+    a.heal = h && h.value !== '' ? +h.value : null;
+    a.poison = po && po.value !== '' ? +po.value : null;
+  } else if(t === 'cupid'){
+    if(sel.length !== 2) return err('Choose exactly two players.');
+    S.lovers = sel; S.loversNew = true; p.cupidUsed = true;
+    S.turn.res = `💘 ${nm(P(sel[0]))} and ${nm(P(sel[1]))} are now in love.`;
+  } else {
+    if(sel.length !== 1) return err('Choose a player.');
+    a.target = sel[0];
+  }
+  if(t === 'wolf') a.convert = !!($('#conv') && $('#conv').checked);
+  if(t === 'seer'){
+    const tg = P(a.target);
+    S.turn.res = isWolf(tg) ? `${nm(tg)} <span class="wolf">IS a werewolf! 🐺</span>` : `${nm(tg)} <span class="good">is NOT a werewolf.</span>`;
+  }
+  if(t === 'doppel'){
+    const tg = P(a.target), nr = tg.role === 'doppel' ? 'villager' : tg.role;
+    Object.assign(p, {role:nr, copied:true, charge:true, heal:true, poison:true, cupidUsed:true});
+    S.turn.res = `🎭 You copied ${nm(tg)}.<br><br>You are now the <b>${ROLES[nr].emoji} ${ROLES[nr].name}</b>.<br><span class="muted">${ROLES[nr].desc}</span><br><br><span class="muted">Your new role's actions start next night.</span>`;
+  }
+  S.acts[p.id] = a;
+  if(S.turn.res){ S.turn.stage = 'result'; render(); } else finishTurn();
+}
+function resultCard(){
+  return `<div class="card center"><h2>${S.turn.res}</h2><button class="btn" onclick="finishTurn()">Hide & go back to names</button></div>`;
+}
+function finishTurn(){ const p = P(S.turn.pid); p.notice = null; S.done.add(p.id); S.turn = null; render(); }
+
+function topPick(tally){
+  const keys = Object.keys(tally); if(!keys.length) return null;
+  const max = Math.max(...Object.values(tally));
+  return Number(rand(keys.filter(k => tally[k] === max)));
+}
+function endNight(){
+  const saves = new Set(), poisons = [], wolfActs = [];
+  for(const [id, a] of Object.entries(S.acts)){
+    const p = P(+id);
+    if(a.type === 'wolf' && a.target != null) wolfActs.push([p, a]);
+    if(a.type === 'doctor') saves.add(a.target);
+    if(a.type === 'witch'){
+      if(a.heal != null){ saves.add(a.heal); p.heal = false; }
+      if(a.poison != null){ poisons.push([a.poison, p.id]); p.poison = false; }
+    }
+  }
+  // hits: [victim id, alpha who converts them or null]
+  const conv = (p, a) => a.convert && p.charge ? p : null;
+  let hits = [];
+  if(S.settings.majority){
+    const tally = {};
+    wolfActs.forEach(([p,a]) => tally[a.target] = (tally[a.target]||0) + 1);
+    const v = topPick(tally);
+    if(v != null){ const c = wolfActs.find(([p,a]) => conv(p,a)); hits.push([v, c ? c[0] : null]); }
+  } else {
+    const m = new Map();
+    wolfActs.forEach(([p,a]) => m.set(a.target, conv(p,a) || m.get(a.target) || null));
+    hits = [...m];
+  }
+  const msgs = [];
+  S.hunterQueue = [];
+  for(const [v, c] of hits){
+    if(saves.has(v)) continue;
+    const vp = P(v);
+    if(c){
+      c.charge = false;
+      if(vp.alive && !isWolf(vp)){ vp.role = 'werewolf'; vp.notice = '🐺 You were bitten by the Alpha Werewolf! You are now a <b>Werewolf</b>. Help the werewolves win.'; }
+    } else kill(v, null, 'night', msgs);
+  }
+  for(const [t, w] of poisons) if(!saves.has(t)) kill(t, w, 'night', msgs);
+  if(!msgs.length) msgs.push('😌 No one died last night.');
+  if(S.loversNew){
+    if(S.settings.showLovers) msgs.unshift(`💘 ${nm(P(S.lovers[0]))} and ${nm(P(S.lovers[1]))} fell in love!`);
+    S.loversNew = false;
+  }
+  S.results = msgs;
+  go('nightResult');
+}
+
+// ---------- Deaths ----------
+const reveal = p => isWolf(p) ? `<span class="wolf">They were a werewolf! 🐺</span>` : `<span class="good">They were NOT a werewolf.</span>`;
+function kill(id, killer, cause, msgs){
+  const p = P(id); if(!p.alive) return;
+  p.alive = false;
+  if(cause === 'night') msgs.push(`💀 ${nm(p)} died in the night.`);
+  else if(cause === 'vote') msgs.push(`🗳️ ${nm(p)} was voted out. ${reveal(p)}`);
+  else if(cause === 'heart') msgs.push(`💔 ${nm(p)} died of a broken heart.`);
+  else if(cause === 'shot') msgs.push(`🏹 ${nm(P(killer))} shot ${nm(p)}. ${reveal(p)}`);
+  // Zombie werewolf: whoever killed / voted it out secretly becomes a werewolf
+  if(p.role === 'zombie' && killer != null){
+    const k = P(killer);
+    if(k.alive && !isWolf(k)){
+      k.role = 'werewolf';
+      k.notice = '🧟 The Zombie Werewolf\'s curse got you! You are now a <b>Werewolf</b>. Help the werewolves win.';
+    }
+  }
+  if(p.role === 'hunter') S.hunterQueue.push(id);
+  if(S.lovers && S.lovers.includes(id)) kill(S.lovers.find(x => x !== id), null, 'heart', msgs);
+}
+function checkWin(){
+  if(S.winner) return S.winner;
+  const al = alive(), w = al.filter(isWolf).length;
+  // A game dealt with zero werewolves goes on until the village calls it (or only 2 are left)
+  if(!w) return S.hadWolves ? 'village' : (al.length <= 2 ? 'nobody' : null);
+  if(w >= al.length - w) return 'wolves';
+  return null;
+}
+
+// ---------- Results (morning & after vote) ----------
+function vResults(){
+  const night = S.screen === 'nightResult';
+  if(!alive().length) S.hunterQueue = [];
+  let h = `<h1>${night ? `☀️ Morning ${S.round}` : '🗳️ Vote result'}</h1><div class="card">${S.results.map(m => `<div class="msg">${m}</div>`).join('')}</div>`;
+  if(S.hunterQueue.length){
+    const hp = P(S.hunterQueue[0]);
+    return h + `<div class="card center"><h2>🏹 ${esc(hp.name)} was the Hunter!</h2><p>Pass the phone to ${esc(hp.name)} to take someone down with them.</p>
+      <button class="btn" onclick="S.back=S.screen;go('hunter')">${esc(hp.name)}: choose your target</button></div>`;
+  }
+  const w = checkWin();
+  if(w) return h + `<button class="btn" onclick="go('gameover')">See who won →</button>`;
+  if(!night && S.settings.showWolves) h += `<div class="card center">🐺 Werewolves remaining: <b>${alive().filter(isWolf).length}</b></div>`;
+  return h + (night ? `<button class="btn" onclick="beginVote()">🗳️ Begin vote</button>` : `<button class="btn" onclick="nextNight()">🌙 Begin Night ${S.round + 1}</button>`);
+}
+function vHunter(){
+  const hp = P(S.hunterQueue[0]);
+  return `<h1>🏹 Hunter's revenge</h1><div class="card"><p class="center">${esc(hp.name)}, choose who you take down with you.</p>
+  ${pickList(alive())}<div id="aerr" class="err"></div><button class="btn danger" onclick="hunterShoot()">Shoot</button></div>`;
+}
+function hunterShoot(){
+  const s = document.querySelector('input[name=t]:checked');
+  if(!s){ $('#aerr').textContent = 'Choose a player.'; return; }
+  const hid = S.hunterQueue.shift();
+  kill(+s.value, hid, 'shot', S.results);
+  go(S.back);
+}
+
+// ---------- Voting ----------
+function beginVote(){ Object.assign(S, {votes:{}, cands:null, tie:null, pending:null, tally:null}); go('vote'); }
+function vVote(){
+  if(S.turn) return vTurn();
+  const al = alive();
+  if(!S.settings.privateVote){
+    if(S.pending === -1) return `<div class="card center"><h2>Is the village sure there are NO werewolves?</h2><p class="muted">If you're right, the village wins. If not, no one is voted out today and the game goes on.</p>
+      <button class="btn danger" onclick="callNoWolves()">Yes, we're sure</button>
+      <button class="btn secondary" onclick="S.pending=null;render()">Cancel</button></div>`;
+    if(S.pending != null) return `<div class="card center"><h2>Vote out ${esc(P(S.pending).name)}?</h2>
+      <button class="btn danger" onclick="voteOut(S.pending,null)">Yes, vote them out</button>
+      <button class="btn secondary" onclick="S.pending=null;render()">Cancel</button></div>`;
+    return `<h1>🗳️ Vote</h1><p class="sub">Discuss, then tap the player the group votes out.</p>
+    <div class="grid">${al.map(p => `<button class="pbtn" onclick="S.pending=${p.id};render()">${esc(p.name)}</button>`).join('')}</div>
+    <button class="btn secondary" onclick="S.pending=-1;render()">🙅 There are no werewolves!</button>`;
+  }
+  if(S.tie) return `<h1>🗳️ It's a tie!</h1><div class="card">${tallyHTML()}</div>
+    <p class="center">Tie between ${S.tie.map(vName).join(' and ')}. Vote again between them.</p>
+    <button class="btn" onclick="S.cands=S.tie;S.tie=null;S.votes={};render()">Vote again</button>`;
+  const n = Object.keys(S.votes).length, all = n === al.length;
+  return `<h1>🗳️ Secret vote</h1><p class="sub">${S.cands ? `Re-vote between ${S.cands.map(vName).join(' and ')}. ` : ''}Pass the phone around. Tap your name to vote.</p>
+  <div class="grid">${al.map(p => { const d = p.id in S.votes;
+    return `<button class="pbtn ${d?'done':''}" ${d?'disabled':''} onclick="startTurn(${p.id})">${esc(p.name)}${d?' ✓':''}</button>`; }).join('')}</div>
+  ${all ? `<button class="btn" onclick="tallyVotes()">Reveal the votes</button>` : `<p class="center muted">${n} of ${al.length} have voted.</p>`}`;
+}
+const NONE = {id:-1, name:'🙅 There are no werewolves'};
+const vName = id => id === -1 ? '<b>“No werewolves”</b>' : nm(P(id));
+function voteForm(p){
+  const list = S.cands ? S.cands.map(id => id === -1 ? NONE : P(id)) : [...alive(), NONE];
+  return `<div class="card"><p class="muted center">${esc(p.name)}</p><h2 style="margin-top:0">Who do you vote to eliminate?</h2>
+  ${pickList(list.filter(q => q.id !== p.id))}<div id="aerr" class="err"></div><button class="btn" onclick="castVote()">Cast vote</button><button class="btn secondary" onclick="S.turn=null;render()">← Back to names</button></div>`;
+}
+function castVote(){
+  const s = document.querySelector('input[name=t]:checked');
+  if(!s){ $('#aerr').textContent = 'Choose a player.'; return; }
+  S.votes[S.turn.pid] = +s.value; S.turn = null; render();
+}
+const tallyHTML = () => Object.entries(S.tally).sort((a,b) => b[1]-a[1]).map(([id,c]) => `<div class="msg">${vName(+id)}: ${c} vote${c>1?'s':''}</div>`).join('');
+function tallyVotes(){
+  const t = {};
+  Object.values(S.votes).forEach(v => t[v] = (t[v]||0) + 1);
+  S.tally = t;
+  const max = Math.max(...Object.values(t));
+  const top = Object.keys(t).filter(k => t[k] === max).map(Number);
+  if(top.length > 1){ S.tie = top; render(); return; }
+  if(top[0] === -1){ callNoWolves(); return; }
+  voteOut(top[0], Object.keys(S.votes).map(Number).filter(v => S.votes[v] === top[0]));
+}
+function callNoWolves(){
+  S.voted = true; S.hunterQueue = [];
+  if(!alive().some(isWolf)){
+    S.winner = 'nowolves';
+    S.results = ['🙅 The village declared there are no werewolves… <span class="good">and they were right!</span>'];
+  } else S.results = ['🙅 The village declared there are no werewolves. No one is voted out today.'];
+  go('voteResult');
+}
+function voteOut(id, voters){
+  const msgs = [], p = P(id);
+  S.hunterQueue = []; S.voted = true;
+  if(S.tally) msgs.push(`<span class="muted">Votes:</span> ${Object.entries(S.tally).sort((a,b)=>b[1]-a[1]).map(([i,c]) => `${+i === -1 ? 'No werewolves' : esc(P(+i).name)} ${c}`).join(', ')}`);
+  if(p.role === 'tanner') S.winner = 'tanner';
+  let killer = null;
+  if(p.role === 'zombie'){
+    let c = (voters||[]).map(P).filter(q => q.alive && q.id !== id && !isWolf(q));
+    if(!c.length) c = alive().filter(q => q.id !== id && !isWolf(q));
+    if(c.length) killer = rand(c).id;
+  }
+  kill(id, killer, 'vote', msgs);
+  S.results = msgs;
+  go('voteResult');
+}
+
+// ---------- Game over ----------
+function vGameover(){
+  const w = checkWin();
+  const [title, sub] = {village:['🏡 The Village wins!','All the werewolves are gone.'],
+    nowolves:['🏡 The Village wins!','There were no werewolves left — and the village figured it out!'],
+    nobody:['🤷 Nobody wins','Only two players are left — and there were no werewolves the whole time!'],
+    wolves:['🐺 The Werewolves win!','The werewolves now equal or outnumber everyone else.'],
+    tanner:['🥾 The Tanner wins!','They wanted to be voted out, and you did it.']}[w];
+  return `<h1>${title}</h1><p class="sub">${sub}</p>
+  <div class="card"><table>${S.players.map(p => { const r = ROLES[p.role];
+    return `<tr><td>${p.alive?'':'💀 '}${nm(p)}</td><td class="${r.team==='wolf'?'wolf':''}">${r.emoji} ${r.name}${p.startRole!==p.role?`<br><span class="muted">started as ${ROLES[p.startRole].name}</span>`:''}</td></tr>`; }).join('')}</table></div>
+  <button class="btn" onclick="go('roles')">Play again</button>
+  <button class="btn secondary" onclick="go('players')">Change players</button>`;
+}
+
+render();
+</script>
+</body>
+</html>
