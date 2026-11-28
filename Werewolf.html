@@ -77,7 +77,7 @@ td{padding:8px 4px;border-bottom:1px solid var(--border)}
 // ---------- Role definitions ----------
 const ROLE_ORDER = ['werewolf','doctor','seer','villager','cupid','drunk','witch','hunter','alpha','zombie','tanner','doppel'];
 const ROLES = {
-  werewolf:{name:'Werewolf',emoji:'🐺',team:'wolf',desc:'Each night, choose someone to kill. Werewolves win when they equal or outnumber everyone else.'},
+  werewolf:{name:'Werewolf',emoji:'🐺',team:'wolf',desc:'Each night, choose someone to kill. Werewolves win when they outnumber everyone else.'},
   doctor:{name:'Doctor',emoji:'🩺',team:'village',desc:'Each night, choose one player to protect. Each save blocks one attack (a werewolf kill or a poisoning). You can protect yourself.'},
   seer:{name:'Seer',emoji:'🔮',team:'village',desc:'Each night, choose a player to learn whether they are a werewolf.'},
   villager:{name:'Villager',emoji:'🧑‍🌾',team:'village',desc:'No special power. Find the werewolves and vote them out!'},
@@ -86,7 +86,7 @@ const ROLES = {
   witch:{name:'Witch',emoji:'🧙‍♀️',team:'village',desc:'You have one healing potion (saves someone from dying tonight) and one poison potion (kills someone). Each works once per game. You won\'t know who the werewolves picked.'},
   hunter:{name:'Hunter',emoji:'🏹',team:'village',desc:'When you die, you get to take one player down with you.'},
   alpha:{name:'Alpha Werewolf',emoji:'🌕',team:'wolf',desc:'A werewolf. Once per game, you can turn your victim into a werewolf instead of killing them.'},
-  zombie:{name:'Zombie Werewolf',emoji:'🧟',team:'wolf',desc:'A werewolf. If you die, the person who killed you (or someone who voted you out) secretly becomes a werewolf.'},
+  zombie:{name:'Zombie Werewolf',emoji:'🧟',team:'wolf',desc:'A werewolf. Each night, also choose an heir. If you die or are voted out, your heir secretly becomes a werewolf. If not, you choose again the next night.'},
   tanner:{name:'Tanner',emoji:'🥾',team:'tanner',desc:'You hate your job and want out. You win if the village votes YOU out! (The game keeps going for everyone else.)'},
   doppel:{name:'Doppelganger',emoji:'🎭',team:'village',desc:'On the first night, choose a player. You secretly copy their role and become it.'}
 };
@@ -286,7 +286,7 @@ function actionType(p){
     case 'doctor': return 'doctor';
     case 'seer': return 'seer';
     case 'witch': return (p.heal || p.poison) ? 'witch' : 'filler';
-    case 'cupid': return (S.round === 1 && !S.lovers && !p.cupidUsed) ? 'cupid' : 'filler';
+    case 'cupid': return (S.round === 1 && !p.cupidUsed) ? 'cupid' : 'filler';
     case 'doppel': return !p.copied ? 'doppel' : 'filler';
     case 'drunk': return 'drunk';
     default: return 'filler';
@@ -310,6 +310,7 @@ function nightAction(p){
     q = st.majority ? 'Who should the werewolves kill tonight?' : 'Who do you want to kill tonight?';
     if(st.majority && st.wolvesKnow) pre = feastList(p);
     body = pickList(others, 'radio', true);
+    if(p.role === 'zombie') body += `<label class="field note"><span>🧟 <b>Choose your heir.</b> If you die before next night, they become a werewolf.</span><select id="heir"><option value="">No one</option>${opts(others)}</select></label>`;
     if(p.role === 'alpha' && p.charge) body += `<label class="check note"><input type="checkbox" id="conv"><span><b>Use your one-time power:</b> turn ${st.majority?'the victim':'your victim'} into a werewolf instead of killing them.</span></label>`;
   } else if(t === 'doctor'){ q = 'Who do you want to protect tonight?'; body = pickList(al, 'radio', true); }
   else if(t === 'seer'){ q = 'Whose identity do you want to check?'; body = pickList(others, 'radio', true); }
@@ -319,7 +320,12 @@ function nightAction(p){
     body = (p.heal ? `<label class="field"><span>🧪 Healing potion (one use)</span><select id="heal"><option value="">Don't use</option>${opts(al)}</select></label>` : '<p class="muted">🧪 Healing potion: used</p>')
          + (p.poison ? `<label class="field"><span>☠️ Poison potion (one use)</span><select id="poison"><option value="">Don't use</option>${opts(others)}</select></label>` : '<p class="muted">☠️ Poison potion: used</p>');
   }
-  else if(t === 'cupid'){ q = 'Choose two players to fall in love.'; body = pickList(al, 'checkbox', true); }
+  else if(t === 'cupid'){
+    q = 'Choose two players to fall in love.';
+    const cur = S.lovers || [];
+    pre = `<div class="note">💘 ${cur.length ? `${nm(P(cur[0]))} and ${nm(P(cur[1]))} have already been chosen. Keep them checked, or pick a new pair.` : 'No lovers have been chosen yet.'}</div>`;
+    body = al.map(x => `<label class="pick"><input type="checkbox" name="t" value="${x.id}" ${cur.includes(x.id)?'checked':''}>${esc(x.name)}</label>`).join('');
+  }
   else if(t === 'doppel'){ q = 'Choose a player. You will copy their role.'; body = pickList(others, 'radio', true); }
   else { q = S.turn.filler; body = pickList(al, 'radio', true); }
   return `<p class="muted center">${esc(p.name)} · ${r.emoji} ${r.name}</p>${extraInfo(p,'night')}${pre}
@@ -337,18 +343,15 @@ function submitNight(){
     a.heal = h && h.value !== '' ? +h.value : null;
     a.poison = po && po.value !== '' ? +po.value : null;
   } else if(t === 'cupid'){
-    if(none && sel.length) return err('Choose two players, or only "No one".');
-    p.cupidUsed = true;
-    if(!none){
-      if(sel.length !== 2) return err('Choose exactly two players.');
-      S.lovers = sel; S.loversNew = true;
-      S.turn.res = `💘 ${nm(P(sel[0]))} and ${nm(P(sel[1]))} are now in love.`;
-    }
+    if(sel.length !== 2) return err('Choose exactly two players.');
+    p.cupidUsed = true; S.lovers = sel; S.loversNew = true;
+    S.turn.res = `💘 ${nm(P(sel[0]))} and ${nm(P(sel[1]))} are now in love.`;
   } else {
     if(!none && sel.length !== 1) return err('Choose a player, or "No one".');
     a.target = none ? null : sel[0];
   }
   if(t === 'wolf') a.convert = !!($('#conv') && $('#conv').checked);
+  if(t === 'wolf' && $('#heir')) a.heir = $('#heir').value === '' ? null : +$('#heir').value;
   if(t === 'seer' && a.target != null){
     const tg = P(a.target);
     S.turn.res = isWolf(tg) ? `${nm(tg)} <span class="wolf">IS a werewolf! 🐺</span>` : `${nm(tg)} <span class="good">is NOT a werewolf.</span>`;
@@ -373,6 +376,7 @@ function topPick(tally){
 }
 function endNight(){
   const saves = {}, attacks = {}, wolfActs = [], drinks = [];
+  for(const [id, a] of Object.entries(S.acts)) if('heir' in a) P(+id).heir = a.heir;   // zombie's heir for the coming day
   const hit = (t, atk) => (attacks[t] = attacks[t] || []).push(atk);
   for(const [id, a] of Object.entries(S.acts)){
     const p = P(+id);
@@ -432,12 +436,12 @@ function kill(id, killer, cause, msgs){
   else if(cause === 'vote') msgs.push(`🗳️ ${nm(p)} was voted out. ${reveal(p)}`);
   else if(cause === 'heart') msgs.push(`💔 ${nm(p)} died of a broken heart.`);
   else if(cause === 'shot') msgs.push(`🏹 ${nm(P(killer))} shot ${nm(p)}. ${reveal(p)}`);
-  // Zombie werewolf: whoever killed / voted it out secretly becomes a werewolf
-  if(p.role === 'zombie' && killer != null){
-    const k = P(killer);
-    if(k.alive && !isWolf(k)){
-      k.role = 'werewolf';
-      k.notice = '🧟 The Zombie Werewolf\'s curse got you! You are now a <b>Werewolf</b>. Help the werewolves win.';
+  // Zombie werewolf: its heir secretly becomes a werewolf (they find out at their next night action)
+  if(p.role === 'zombie' && p.heir != null){
+    const h = P(p.heir);
+    if(h.alive && !isWolf(h)){
+      h.role = 'werewolf';
+      h.notice = '🧟 The Zombie Werewolf chose you as its heir — and it has died. You are now a <b>Werewolf</b>. Help the werewolves win.';
     }
   }
   if(p.role === 'hunter') S.hunterQueue.push(id);
@@ -446,9 +450,9 @@ function kill(id, killer, cause, msgs){
 function checkWin(){
   if(S.winner) return S.winner;
   const al = alive(), w = al.filter(isWolf).length;
-  // A game dealt with zero werewolves goes on until the village calls it (or only 2 are left)
-  if(!w) return S.hadWolves ? 'village' : (al.length <= 2 ? 'nobody' : null);
-  if(w >= al.length - w) return 'wolves';
+  // The village only wins by correctly voting "there are no werewolves".
+  if(!al.length) return 'nobody';
+  if(w && w > al.length - w) return 'wolves';   // only werewolves, or a werewolf majority, left
   return null;
 }
 
@@ -499,7 +503,8 @@ function vVote(){
   }
   if(S.tie) return `<h1>🗳️ It's a tie!</h1><div class="card">${tallyHTML()}</div>
     <p class="center">Tie between ${S.tie.map(vName).join(' and ')}. Vote again between them.</p>
-    <button class="btn" onclick="S.cands=S.tie;S.tie=null;S.votes={};render()">Vote again</button>`;
+    <button class="btn" onclick="S.cands=S.tie;S.tie=null;S.votes={};render()">Vote again</button>
+    <button class="btn secondary" onclick="skipVote()">No one is voted out today</button>`;
   const n = Object.keys(S.votes).length, all = n === al.length;
   return `<h1>🗳️ Secret vote</h1><p class="sub">${S.cands ? `Re-vote between ${S.cands.map(vName).join(' and ')}. ` : ''}Pass the phone around. Tap your name to vote.</p>
   <div class="grid">${al.map(p => { const d = p.id in S.votes;
@@ -529,6 +534,11 @@ function tallyVotes(){
   if(top[0] === -1){ callNoWolves(); return; }
   voteOut(top[0], Object.keys(S.votes).map(Number).filter(v => S.votes[v] === top[0]));
 }
+function skipVote(){
+  S.hunterQueue = [];
+  S.results = ['🤝 The vote was tied, so no one was voted out today.'];
+  go('voteResult');
+}
 function callNoWolves(){
   S.voted = true; S.hunterQueue = [];
   if(!alive().some(isWolf)){
@@ -543,13 +553,7 @@ function voteOut(id, voters){
   if(S.tally) msgs.push(`<span class="muted">Votes:</span> ${Object.entries(S.tally).sort((a,b)=>b[1]-a[1]).map(([i,c]) => `${+i === -1 ? 'No werewolves' : esc(P(+i).name)} ${c}`).join(', ')}`);
   const tanner = p.role === 'tanner';
   if(tanner) S.tanners.push(id);
-  let killer = null;
-  if(p.role === 'zombie'){
-    let c = (voters||[]).map(P).filter(q => q.alive && q.id !== id && !isWolf(q));
-    if(!c.length) c = alive().filter(q => q.id !== id && !isWolf(q));
-    if(c.length) killer = rand(c).id;
-  }
-  kill(id, killer, 'vote', msgs);
+  kill(id, null, 'vote', msgs);
   if(tanner) msgs.splice(msgs.findIndex(m => m.startsWith('🗳️')) + 1, 0, `🥾 ${nm(p)} was the <b>Tanner</b> — they wanted this, so they win! The game keeps going.`);
   S.results = msgs;
   go('voteResult');
@@ -558,10 +562,9 @@ function voteOut(id, voters){
 // ---------- Game over ----------
 function vGameover(){
   const w = checkWin();
-  const [title, sub] = {village:['🏡 The Village wins!','All the werewolves are gone.'],
-    nowolves:['🏡 The Village wins!','There were no werewolves left — and the village figured it out!'],
-    nobody:['🤷 Nobody wins','Only two players are left — and there were no werewolves the whole time!'],
-    wolves:['🐺 The Werewolves win!','The werewolves now equal or outnumber everyone else.'],
+  const [title, sub] = {nowolves:['🏡 The Village wins!','There were no werewolves left — and the village figured it out!'],
+    nobody:['🤷 Nobody wins','Everyone is dead!'],
+    wolves:['🐺 The Werewolves win!','The werewolves now outnumber everyone else.'],
   }[w];
   return `<h1>${title}</h1><p class="sub">${sub}</p>
   ${S.tanners.length ? `<div class="card center">🥾 ${S.tanners.map(id => nm(P(id))).join(' and ')} also won as the Tanner!</div>` : ''}
